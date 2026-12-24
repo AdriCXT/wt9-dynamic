@@ -1,4 +1,4 @@
-/* Offline-Speicher: Seite kommt immer frisch aus dem Netz; nur offline (oder bei sehr langsamem Netz) aus dem Handy-Speicher. */
+/* Offline-Speicher: Seite kommt immer aktuell aus dem Netz; nur offline, bei Serverfehlern oder sehr langsamem Netz aus dem Handy-Speicher. */
 const CACHE = "alltag-v1";
 const STATIC = /\/(sounds|icons)\/|manifest\.webmanifest$/;
 const FONTS = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs\/)/;
@@ -20,7 +20,13 @@ self.addEventListener("fetch", e => {
   if (r.mode === "navigate" && u.origin === location.origin && (u.pathname === root || u.pathname === root + "index.html")) {
     e.respondWith(caches.open(CACHE).then(async c => {
       const key = new URL("./", self.registration.scope).href;
-      const net = fetch(r, { cache: "no-store" }).then(res => { if (res.ok) c.put(key, res.clone()); return res; });
+      /* "no-cache" fragt nur nach, ob es etwas Neues gibt – unverändert wird nichts erneut heruntergeladen.
+         Meldet der Server einen Fehler, kommt die gespeicherte Seite statt der Fehlerseite. */
+      const net = fetch(r, { cache: "no-cache" }).then(async res => {
+        if (!res.ok) return (await c.match(key)) || res;
+        c.put(key, res.clone()).catch(() => {});
+        return res;
+      });
       const slow = new Promise(res => setTimeout(res, 5000)).then(() => c.match(key));
       try {
         const first = await Promise.race([net, slow]);
